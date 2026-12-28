@@ -1,0 +1,11 @@
+cohort,region,platform,n_hrpos,n_tnbc,cohens_d,ci95,p_mwu
+"SCAN-B (Sweden, RNA-seq)",Europe (Sweden),RNA-seq,2449,143,0.906,"[0.736, 1.076]",1.87568925634699e-21
+"METABRIC (UK/Canada, Microarray)",Europe/NA,Microarray,1413,320,0.863,"[0.738, 0.988]",4.272423308990531e-35
+"TCGA-BRCA (US, RNA-seq)",North America,RNA-seq,359,82,0.981,"[0.733, 1.23]",1.749163821211407e-14
+"TCGA-BRCA (US, RPPA Protein)",North America,RPPA,293,73,0.65,"[0.39, 0.911]",4.045421999570839e-07
+"CPTAC Prospective (US, TMT10 MS)",North America,TMT10 MS,63,24,-0.057,"[-0.528, 0.413]",0.7146460250035269
+"CPTAC-TCGA PDC000173 (US, iTRAQ MS)",North America,iTRAQ4 MS,40,15,0.752,"[0.142, 1.362]",0.04031982985093848
+"Korea SMC (South Korea, RNA-seq)",East Asia,RNA-seq,90,37,0.779,"[0.385, 1.174]",0.00010165079162040851
+"Taiwan TSGH (Taiwan, RNA-seq)",East Asia,RNA-seq,94,15,0.553,"[0.003, 1.102]",0.05461534629428298
+"Taiwan TSGH (Taiwan, TMT10 MS)",East Asia,TMT10 MS,74,16,0.11,"[-0.431, 0.65]",0.14095898929938783
+"Oslo2_Norway_EU (Norway, TMT10 MS)",Europe (Norway),TMT10 MS,26,10,1.351,"[0.558, 2.144]",0.00012707234391535574
