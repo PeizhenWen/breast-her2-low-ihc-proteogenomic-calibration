@@ -125,26 +125,26 @@ def overlap_stats(x, y, n_boot: int = 1000, seed: int = 20261225) -> Dict:
         l_hi = l0 + (float(np.percentile(lb, 97.5)) - l_med)
         lo_logit = float(1.0 / (1.0 + math.exp(-l_lo)))
         hi_logit = float(1.0 / (1.0 + math.exp(-l_hi)))
-        ci = [round(lo_logit, 4), round(hi_logit, 4)]
-        raw_pct = [round(float(np.percentile(b_arr, 2.5)), 4), round(float(np.percentile(b_arr, 97.5)), 4)]
+        ci = [round(lo_logit, 6), round(hi_logit, 6)]
+        raw_pct = [round(float(np.percentile(b_arr, 2.5)), 6), round(float(np.percentile(b_arr, 97.5)), 6)]
     else:
         ci, raw_pct = [None, None], [None, None]
 
-    cliff_ci = [round(float(np.percentile(c_boots, 2.5)), 4), round(float(np.percentile(c_boots, 97.5)), 4)]
+    cliff_ci = [round(float(np.percentile(c_boots, 2.5)), 6), round(float(np.percentile(c_boots, 97.5)), 6)]
     return {
         "n1": int(len(x)), "n2": int(len(y)),
-        "med1": round(float(np.median(x)), 4),
-        "iqr1": [round(float(np.percentile(x, 25)), 4), round(float(np.percentile(x, 75)), 4)],
-        "med2": round(float(np.median(y)), 4),
-        "iqr2": [round(float(np.percentile(y, 25)), 4), round(float(np.percentile(y, 75)), 4)],
-        "ovl": round(ovl, 4) if np.isfinite(ovl) else None,
+        "med1": round(float(np.median(x)), 6),
+        "iqr1": [round(float(np.percentile(x, 25)), 6), round(float(np.percentile(x, 75)), 6)],
+        "med2": round(float(np.median(y)), 6),
+        "iqr2": [round(float(np.percentile(y, 25)), 6), round(float(np.percentile(y, 75)), 6)],
+        "ovl": round(ovl, 6) if np.isfinite(ovl) else None,
         "ovl_ci95": ci,
         "ovl_raw_pct_ci95": raw_pct,
-        "ks_complement_1_minus_D": round(float(1.0 - ks_stat), 4),
+        "ks_complement_1_minus_D": round(float(1.0 - ks_stat), 6),
         "ks_p": float(ks_p),
-        "cliffs_delta": round(cliffs_d, 4),
+        "cliffs_delta": round(cliffs_d, 6),
         "cliffs_delta_ci95": cliff_ci,
-        "cohens_d": round(cohens_d, 4),
+        "cohens_d": round(cohens_d, 6),
         "p_mwu": float(p_mwu),
     }
 
@@ -848,6 +848,6 @@ def permutation_null_coexpression(
         "null_count_dist_mean_pct": {str(k): round(float(perm_dist_mat[:, k].mean() * 100.0), 2) for k in range(len(targets) + 1)},
         "null_count_dist_sd_pct": {str(k): round(float(perm_dist_mat[:, k].std() * 100.0), 2) for k in range(len(targets) + 1)},
         "by_subtype": by_subtype,
-        "known_subtype_n373_sensitivity": known_sub_sens,
+        "known_subtype_sensitivity": known_sub_sens,
         "_perm_ge2_samples": perm_ge2,
     }

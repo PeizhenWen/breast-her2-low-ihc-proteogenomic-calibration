@@ -424,8 +424,10 @@ def make_figure_3():
         axD.text(xp - w_d / 2 - 0.02, ob + 0.9, f"{ob:.1f}%", ha="center", va="bottom", fontsize=5.9, color=PAL["blue"], fontweight="bold")
         axD.text(xp + w_d / 2 + 0.02, nl + 0.9, f"{nl:.1f}%", ha="center", va="bottom", fontsize=5.9, color="#444444")
     holm = pr["secondary_holm_adjusted_p"]
-    axD.text(x_d[0], 33.0, f"+7.9 pp\n(Holm P={holm['zero_targets']:.4f})", ha="center", va="bottom", fontsize=5.9, color=PAL["orange"], fontweight="bold")
-    axD.text(x_d[3], 27.5, f"+2.7 pp\n(Holm P={holm['ge3_targets']:.3f})", ha="center", va="bottom", fontsize=5.9, color=PAL["green"], fontweight="bold")
+    diff_0_pp = pr["obs_0_pct"] - pr["null_0_mean_pct"]
+    diff_ge3_pp = pr["obs_ge3_pct"] - pr["null_ge3_mean_pct"]
+    axD.text(x_d[0], 33.0, f"+{diff_0_pp:.1f} pp\n(Holm P={holm['zero_targets']:.4f})", ha="center", va="bottom", fontsize=5.9, color=PAL["orange"], fontweight="bold")
+    axD.text(x_d[3], 27.5, f"+{diff_ge3_pp:.1f} pp\n(Holm P={holm['ge3_targets']:.3f})", ha="center", va="bottom", fontsize=5.9, color=PAL["green"], fontweight="bold")
     axD.set_xticks(x_d); axD.set_xticklabels(["0 targets\n(All-cold)", "1 target", "2 targets\n(Mode)", "≥3 targets\n(Multi-hot)"], fontsize=6.3)
     axD.set_xlim(-0.68, x_d[-1] + 0.72); axD.set_ylim(0, 50); axD.set_ylabel("Tumors (%)")
     axD.set_title(f"Count overdispersion (var ratio {pr['variance_ratio']:.2f}×, Holm P={holm['count_variance']:.4f})", pad=8, fontsize=7.2)

@@ -263,6 +263,37 @@ def main():
     m48_oslo2["name"] = "Oslo2_Norway_EU"
     m48_oslo2["region"] = "Europe (Norway)"
     m48_cell = adc_loaders.load_depmap_prism_gygi(ADC_DATA_DIR)
+
+    # Harmonize clinical subtypes strictly against site-submitted S039 + Krug updated clinical HER2 status (CPTAC Prospective)
+    # and TCGA FISH/GISTIC-resolved clinical HER2+ (CPTAC-TCGA) so Table S1, Module B, Module D S4C, and permutations are 100% consistent.
+    cp_idx = cptac.set_index("PATIENT_ID")
+    def _harm_cp_subtype(pid):
+        r = cp_idx.loc[pid]
+        if r["HER2_4tier"] == "HER2_Pos" or str(r["ERBB2_UPDATED_CLINICAL_STATUS"]).strip().lower() == "positive":
+            return "HER2+"
+        if r["HR_status"] == "HR+":
+            return "HR+/HER2-"
+        if r["HR_status"] == "HR-":
+            return "TNBC"
+        return "Other/Unknown"
+    m48_cptac["clin"] = m48_cptac["clin"].copy()
+    m48_cptac["clin"]["subtype"] = [_harm_cp_subtype(s) for s in m48_cptac["clin"].index]
+    assert int((m48_cptac["clin"]["subtype"] == "HER2+").sum()) >= int((cptac["IHC_int"] == "3+").sum())
+    assert int((m48_cptac["clin"]["subtype"] == "HER2+").sum()) == 29
+
+    tc_idx = tcga.set_index("PATIENT_ID")
+    def _harm_tc_subtype(sid):
+        pid = str(sid)[:12]
+        orig = m48_tcga["clin"].loc[sid, "subtype"]
+        if pid in tc_idx.index:
+            r = tc_idx.loc[pid]
+            if r["HER2_4tier_gistic_resolved"] == "HER2_Pos" or str(r["IHC_HER2"]).strip().upper() == "POSITIVE":
+                return "HER2+"
+        return orig
+    m48_tcga["clin"] = m48_tcga["clin"].copy()
+    m48_tcga["clin"]["subtype"] = [_harm_tc_subtype(s) for s in m48_tcga["clin"].index]
+    assert int((m48_tcga["clin"]["subtype"] == "HER2+").sum()) == 32
+
     ms7_cohorts = [m48_cptac, m48_tcga, m48_calgb, m48_apollo, m48_taiwan, m48_korea, m48_oslo2]
     for c in ms7_cohorts:
         assert c["prot"].columns.is_unique
@@ -338,6 +369,7 @@ def main():
             "stage_buckets": _stage_bucket(tw_ms118["Stage"]),
             "grade_counts": {str(k): int(v) for k, v in tw_ms118["Grade"].value_counts().items()},
             "hr_counts": {str(k): int(v) for k, v in tw_ms118["HR_status"].value_counts(dropna=False).items()},
+            "ihc_counts_all140": {str(k): int(v) for k, v in taiwan["IHC_int"].value_counts(dropna=False).items()},
             "ihc_counts_ms118": {str(k): int(v) for k, v in tw_ms118["IHC_int"].value_counts(dropna=False).items()},
             "subtypes_m48": {str(k): int(v) for k, v in m48_taiwan["clin"]["subtype"].value_counts().items()},
         },
@@ -373,13 +405,19 @@ def main():
     cptac_pg_sens = cptac[(cptac["ERBB2_PROTEOGENOMIC_STATUS"].astype(str).str.lower() == "negative") & cptac["HR_status"].isin(["HR+", "HR-"])].copy()
 
     # Exact CPTAC S039 (PDC000120) reconciliation
+    s039_her2_mask = (cptac["HER2_4tier"] == "HER2_Pos")
+    krug_upd_pos_mask = (cptac["ERBB2_UPDATED_CLINICAL_STATUS"].astype(str).str.lower() == "positive")
+    harm_her2_mask = s039_her2_mask | krug_upd_pos_mask
     cptac_s039_reconcil = {
         "total_cptac_pdc000120": int(len(cptac)),
         "granular_4tier_ihc_nonmissing_fig1a": int(cptac["IHC_int"].notna().sum()),
         "granular_4tier_ihc_breakdown_fig1a": {str(k): int(v) for k, v in cptac["IHC_int"].value_counts().items()},
         "missing_granular_ihc": int(cptac["IHC_int"].isna().sum()),
-        "clinical_her2_pos_excluded": int((cptac["HER2_4tier"] == "HER2_Pos").sum()),
-        "clinical_non_her2_pos": int((cptac["HER2_4tier"] != "HER2_Pos").sum()),
+        "s039_clinical_her2_pos_n": int(s039_her2_mask.sum()),
+        "krug_updated_pos_ungraded_n": int((krug_upd_pos_mask & ~s039_her2_mask).sum()),
+        "krug_adjudicated_neg_among_s039_ihc3_n": int(((cptac["IHC_int"] == "3+") & (cptac["ERBB2_UPDATED_CLINICAL_STATUS"].astype(str).str.lower() == "negative")).sum()),
+        "harmonized_clinical_her2_pos_n": int(harm_her2_mask.sum()),
+        "harmonized_clinical_non_her2_pos_n": int((~harm_her2_mask).sum()),
         "strict_clin_dna_nonamp_n": int(len(cptac_na_primary)),
         "strict_clin_dna_nonamp_with_granular_ihc": int(cptac_na_primary["IHC_int"].notna().sum()),
         "strict_clin_dna_nonamp_without_granular_ihc": int(cptac_na_primary["IHC_int"].isna().sum()),
@@ -395,15 +433,19 @@ def main():
         "TCGA_US": _ihc_pcts(tcga["IHC_int"]),
         "CPTAC_US_S039": _ihc_pcts(cptac["IHC_int"]),
         "Taiwan_EastAsia_Dako": _ihc_pcts(taiwan["IHC_int"]),
+        "Taiwan_EastAsia_Dako_MS118": _ihc_pcts(tw_ms118["IHC_int"]),
         "MBCProject_US_Primary_DX": _ihc_pcts(mbc.drop_duplicates("PATIENT_ID")["DX_IHC_int"]),
         "MBCProject_US_MetBiopsy_BX": _ihc_pcts(mbc["BX_IHC_int"]),
     }
     mat3 = np.array([[ihc_drift[k][t]["n"] for t in ("0", "1+", "2+", "3+")] for k in ("TCGA_US", "CPTAC_US_S039", "Taiwan_EastAsia_Dako")])
     chi2_3, p_3, df_3, _ = stats.chi2_contingency(mat3)
+    mat3_ms = np.array([[ihc_drift[k][t]["n"] for t in ("0", "1+", "2+", "3+")] for k in ("TCGA_US", "CPTAC_US_S039", "Taiwan_EastAsia_Dako_MS118")])
+    chi2_3ms, p_3ms, df_3ms, _ = stats.chi2_contingency(mat3_ms)
     mat4 = np.array([[ihc_drift[k][t]["n"] for t in ("0", "1+", "2+", "3+")] for k in ("TCGA_US", "CPTAC_US_S039", "Taiwan_EastAsia_Dako", "MBCProject_US_MetBiopsy_BX")])
     chi2_4, p_4, df_4, _ = stats.chi2_contingency(mat4)
     ihc_drift.update({
         "homogeneity_3primary_chi2": round(float(chi2_3), 2), "homogeneity_3primary_df": int(df_3), "homogeneity_3primary_p": float(p_3),
+        "homogeneity_3primary_taiwan_ms118_chi2": round(float(chi2_3ms), 2), "homogeneity_3primary_taiwan_ms118_df": int(df_3ms), "homogeneity_3primary_taiwan_ms118_p": float(p_3ms),
         "homogeneity_4cohort_chi2": round(float(chi2_4), 2), "homogeneity_4cohort_df": int(df_4), "homogeneity_4cohort_p": float(p_4),
     })
 
@@ -897,18 +939,18 @@ def main():
         reml_20[g] = {
             "role": sub_g["role"].iloc[0], "display": TARGET_DISPLAY.get(g, g),
             "k": reml["k"], "n_total": reml["n_total"],
-            "pooled_rho": round(reml["pooled_rho"], 4), "ci_lo": round(reml["ci_lo"], 4), "ci_hi": round(reml["ci_hi"], 4),
-            "ci_lo_trunc": round(reml["ci_lo_trunc"], 4), "ci_hi_trunc": round(reml["ci_hi_trunc"], 4),
+            "pooled_rho": round(reml["pooled_rho"], 6), "ci_lo": round(reml["ci_lo"], 6), "ci_hi": round(reml["ci_hi"], 6),
+            "ci_lo_trunc": round(reml["ci_lo_trunc"], 6), "ci_hi_trunc": round(reml["ci_hi_trunc"], 6),
             "p_knha": reml["p_knha"], "p_knha_trunc": reml["p_knha_trunc"],
-            "knha_q_scale": round(reml["knha_q_scale"], 4), "tau2": round(reml["tau2"], 5),
-            "I2_pct": round(reml["I2_pct"], 2), "mean_proteome_pct_rank": round(float(sub_g["proteome_pct_rank"].mean()), 1),
-            "west_reml_rho": round(reml_w["pooled_rho"], 4), "west_I2_pct": round(reml_w["I2_pct"], 2),
-            "taiwan_ea_rho": round(ea_rho, 4) if ea_rho is not None else None,
-            "ccle_zero_stroma_rho": round(float(ccle_g["spearman_rho_exact"].iloc[0]), 4) if len(ccle_g) else None,
-            "weighted_kappa_top25": round(float(np.sum(sub_m["kappa_top25"].to_numpy(dtype=float) * wn) / np.sum(wn)), 3) if len(sub_m) else None,
-            "weighted_fdp_top25_pct": round(float(np.sum(sub_m["fdp_1_minus_ppv_top25_pct"].to_numpy(dtype=float) * wn) / np.sum(wn)), 1) if len(sub_m) else None,
-            "weighted_fnr_top25_pct": round(float(np.sum(sub_m["fnr_top25_pct"].to_numpy(dtype=float) * wn) / np.sum(wn)), 1) if len(sub_m) else None,
-            "pooled_fdp_top25_pct": round(fp_s / max(tp_s + fp_s, 1) * 100.0, 1) if len(sub_m) else None,
+            "knha_q_scale": round(reml["knha_q_scale"], 6), "tau2": round(reml["tau2"], 6),
+            "I2_pct": round(reml["I2_pct"], 6), "mean_proteome_pct_rank": round(float(sub_g["proteome_pct_rank"].mean()), 2),
+            "west_reml_rho": round(reml_w["pooled_rho"], 6), "west_I2_pct": round(reml_w["I2_pct"], 6),
+            "taiwan_ea_rho": round(ea_rho, 6) if ea_rho is not None else None,
+            "ccle_zero_stroma_rho": round(float(ccle_g["spearman_rho_exact"].iloc[0]), 6) if len(ccle_g) else None,
+            "weighted_kappa_top25": round(float(np.sum(sub_m["kappa_top25"].to_numpy(dtype=float) * wn) / np.sum(wn)), 6) if len(sub_m) else None,
+            "weighted_fdp_top25_pct": round(float(np.sum(sub_m["fdp_1_minus_ppv_top25_pct"].to_numpy(dtype=float) * wn) / np.sum(wn)), 4) if len(sub_m) else None,
+            "weighted_fnr_top25_pct": round(float(np.sum(sub_m["fnr_top25_pct"].to_numpy(dtype=float) * wn) / np.sum(wn)), 4) if len(sub_m) else None,
+            "pooled_fdp_top25_pct": round(fp_s / max(tp_s + fp_s, 1) * 100.0, 4) if len(sub_m) else None,
             "pooled_confusion_4cohorts": {"tp": tp_s, "fp": fp_s, "fn": fn_s, "tn": tn_s},
         }
         if g in ADC_TARGETS:
@@ -920,24 +962,26 @@ def main():
             wtp, wfp, wfn, wtn = int(sub_wm["tp"].sum()), int(sub_wm["fp"].sum()), int(sub_wm["fn"].sum()), int(sub_wm["tn"].sum())
             leave_taiwan_out[g] = {
                 "k_corr_west": reml_w["k"], "n_corr_west": reml_w["n_total"],
-                "west_pooled_rho": round(reml_w["pooled_rho"], 4), "west_ci_lo": round(reml_w["ci_lo"], 4), "west_ci_hi": round(reml_w["ci_hi"], 4),
-                "west_p_knha": reml_w["p_knha"], "west_I2_pct": round(reml_w["I2_pct"], 2),
+                "west_pooled_rho": round(reml_w["pooled_rho"], 6), "west_ci_lo": round(reml_w["ci_lo"], 6), "west_ci_hi": round(reml_w["ci_hi"], 6),
+                "west_p_knha": reml_w["p_knha"], "west_I2_pct": round(reml_w["I2_pct"], 6),
                 "n_triage_west3": int(sub_wm["n_paired"].sum()),
                 "tp": wtp, "fp": wfp, "fn": wfn, "tn": wtn,
-                "pooled_fdp_pct": round(wfp / max(wtp + wfp, 1) * 100.0, 1),
-                "weighted_fdp_pct": round(float(np.sum(sub_wm["fdp_1_minus_ppv_top25_pct"].to_numpy(dtype=float) * wwn) / np.sum(wwn)), 1),
-                "weighted_fnr_pct": round(float(np.sum(sub_wm["fnr_top25_pct"].to_numpy(dtype=float) * wwn) / np.sum(wwn)), 1),
-                "weighted_kappa": round(float(np.sum(sub_wm["kappa_top25"].to_numpy(dtype=float) * wwn) / np.sum(wwn)), 3),
+                "pooled_fdp_pct": round(wfp / max(wtp + wfp, 1) * 100.0, 4),
+                "weighted_fdp_pct": round(float(np.sum(sub_wm["fdp_1_minus_ppv_top25_pct"].to_numpy(dtype=float) * wwn) / np.sum(wwn)), 4),
+                "weighted_fnr_pct": round(float(np.sum(sub_wm["fnr_top25_pct"].to_numpy(dtype=float) * wwn) / np.sum(wwn)), 4),
+                "weighted_kappa": round(float(np.sum(sub_wm["kappa_top25"].to_numpy(dtype=float) * wwn) / np.sum(wwn)), 6),
             }
 
-    # Non-amplified & subtype-stratified six-target decoupling & triage (resolves Module B vs C/D spectrum!)
+    # Non-amplified & subtype-stratified six-target decoupling & triage (aligned with Table S1 harmonized clinical subtypes)
     paired3 = [("CPTAC_Prospective_US", m48_cptac), ("CPTAC_TCGA_US", m48_tcga), ("Taiwan_AcademiaSinica_EA", m48_taiwan)]
+    cptac_strict_na_ids = set(cptac_na_primary["PATIENT_ID"].astype(str))
     stratified_6target = {}
-    for skey, allowed_st, use_c in [
-        ("nonamp_all3", ["HR+/HER2-", "TNBC"], paired3),
-        ("nonamp_west2", ["HR+/HER2-", "TNBC"], paired3[:2]),
-        ("hrpos_her2neg_all3", ["HR+/HER2-"], paired3),
-        ("tnbc_all3", ["TNBC"], paired3),
+    for skey, allowed_st, use_c, strict_cp_dna in [
+        ("nonamp_all3", ["HR+/HER2-", "TNBC"], paired3, False),
+        ("nonamp_west2", ["HR+/HER2-", "TNBC"], paired3[:2], False),
+        ("nonamp_strict_clindna_all3", ["HR+/HER2-", "TNBC"], paired3, True),
+        ("hrpos_her2neg_all3", ["HR+/HER2-"], paired3, False),
+        ("tnbc_all3", ["TNBC"], paired3, False),
     ]:
         sdict = {}
         for g in ADC_TARGETS:
@@ -947,6 +991,8 @@ def main():
                 pids = cobj.get("paired_ids", list(cobj["prot"].columns))
                 st_s = cobj["clin"].reindex(pids)["subtype"].fillna("Other/Unknown")
                 sel = [s for s in pids if st_s.loc[s] in allowed_st]
+                if strict_cp_dna and cname == "CPTAC_Prospective_US":
+                    sel = [s for s in sel if str(s) in cptac_strict_na_ids]
                 if g not in cobj["prot"].index or g not in cobj["rna"].index: continue
                 pv = cobj["prot"].loc[g, sel].to_numpy(dtype=float)
                 rv = cobj["rna"].loc[g, sel].to_numpy(dtype=float)
@@ -965,12 +1011,12 @@ def main():
             wn = np.asarray(ns_s, dtype=float)
             sdict[g] = {
                 "k": rm_s["k"], "n_total": rm_s["n_total"],
-                "pooled_rho": round(rm_s["pooled_rho"], 4), "ci_lo": round(rm_s["ci_lo"], 4), "ci_hi": round(rm_s["ci_hi"], 4),
-                "I2_pct": round(rm_s["I2_pct"], 2), "p_knha": rm_s["p_knha"],
-                "weighted_fdp_pct": round(float(np.sum(np.asarray(fdps_s) * wn) / np.sum(wn)), 1),
-                "pooled_fdp_pct": round(fp_t / max(tp_t + fp_t, 1) * 100.0, 1),
-                "weighted_fnr_pct": round(float(np.sum(np.asarray(fnrs_s) * wn) / np.sum(wn)), 1),
-                "weighted_kappa": round(float(np.sum(np.asarray(kaps_s) * wn) / np.sum(wn)), 3),
+                "pooled_rho": round(rm_s["pooled_rho"], 6), "ci_lo": round(rm_s["ci_lo"], 6), "ci_hi": round(rm_s["ci_hi"], 6),
+                "I2_pct": round(rm_s["I2_pct"], 6), "p_knha": rm_s["p_knha"],
+                "weighted_fdp_pct": round(float(np.sum(np.asarray(fdps_s) * wn) / np.sum(wn)), 4),
+                "pooled_fdp_pct": round(fp_t / max(tp_t + fp_t, 1) * 100.0, 4),
+                "weighted_fnr_pct": round(float(np.sum(np.asarray(fnrs_s) * wn) / np.sum(wn)), 4),
+                "weighted_kappa": round(float(np.sum(np.asarray(kaps_s) * wn) / np.sum(wn)), 6),
                 "tp": tp_t, "fp": fp_t, "fn": fn_t, "tn": tn_t,
             }
         stratified_6target[skey] = sdict
@@ -1027,9 +1073,9 @@ def main():
             reml_exact_all[f"pair_{g1}_{g2}"] = rm_p
             pair_rows.append({
                 "gene1": g1, "gene2": g2, "pair": f"{g1}–{g2}", "k": rm_p["k"], "n_total": rm_p["n_total"],
-                "pooled_rho": round(rm_p["pooled_rho"], 4), "ci_lo": round(rm_p["ci_lo"], 4), "ci_hi": round(rm_p["ci_hi"], 4),
+                "pooled_rho": round(rm_p["pooled_rho"], 6), "ci_lo": round(rm_p["ci_lo"], 6), "ci_hi": round(rm_p["ci_hi"], 6),
                 "p_knha": rm_p["p_knha"], "p_knha_trunc": rm_p["p_knha_trunc"],
-                "tau2": round(rm_p["tau2"], 5), "I2_pct": round(rm_p["I2_pct"], 2),
+                "tau2": round(rm_p["tau2"], 6), "I2_pct": round(rm_p["I2_pct"], 6),
                 "n_cohorts_pos_dir": int(sum(r > 0 for r in rs_c)),
             })
     pair_df = pd.DataFrame(pair_rows)
