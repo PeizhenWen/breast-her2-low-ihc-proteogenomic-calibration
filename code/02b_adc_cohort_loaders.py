@@ -431,7 +431,7 @@ def load_sweden_johansson(raw_dir: Path) -> dict:
 def load_population_cohorts(raw_dir: Path) -> dict:
     """Population-scale SCAN-B (n=3,207) and METABRIC (n=1,980) for MS-calibrated translation."""
     # SCAN-B
-    sb_expr = pd.read_csv(raw_dir / "scanb/GSE202203_TPM_b27_panel.tsv", sep="\t", index_col=0)
+    sb_expr = pd.read_csv(raw_dir / "scanb/GSE202203_TPM_adc_panel.tsv", sep="\t", index_col=0)
     sb_expr.index = [canon_sym(x) for x in sb_expr.index]
     sb_expr = np.log2(sb_expr[~sb_expr.index.duplicated(keep="first")].apply(pd.to_numeric, errors="coerce").clip(lower=0) + 1.0)
     sb_clin_raw = pd.read_excel(raw_dir / "scanb/41523_2022_465_MOESM2_ESM.xlsx")

@@ -290,8 +290,8 @@ def make_figure_2():
     axC.legend(loc="lower center", bbox_to_anchor=(0.50, 1.00), ncol=2, frameon=False, fontsize=5.7, handletextpad=0.3, columnspacing=0.8)
     axC.text(0.02, 0.97,
              "All ext. ΔAUROC CIs span 0 (−0.012 to +0.041); *full CPTAC n=87: 0.61\n"
-             "Ext. RNA slopes 0.42–0.74 (all CIs span 0); transfer RMSE 0.96–1.01 SD",
-             transform=axC.transAxes, va="top", ha="left", fontsize=5.2,
+             "Ext. RNA slopes 0.45–0.74 (*0.42; CIs span 0); RMSE 1.00–1.03 (*0.96) SD",
+             transform=axC.transAxes, va="top", ha="left", fontsize=5.1,
              bbox=dict(boxstyle="round,pad=0.22", facecolor="#FFF9F5", edgecolor="#DDDDDD", linewidth=0.5))
 
     # Panel D: Longitudinal Primary-to-Metastasis ERBB2 Drift

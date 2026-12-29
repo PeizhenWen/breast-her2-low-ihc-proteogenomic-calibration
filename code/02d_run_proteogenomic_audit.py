@@ -57,19 +57,15 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 sys.path.insert(0, str(CODE_DIR))
 from stats_core import (
-    overlap_stats,
-    cliffs_delta_ci,
-    cohen_d_ci,
-    deming_regression_ci,
-    fold_isolated_cv_engine,
-    cross_conformal_cvplus_mondrian,
-    logistic_calibration_metrics,
-    reml_knha_meta,
-    perm_test_multitarget,
     bh_fdr,
-    holm_bonferroni,
-    bootstrap_auroc_ci,
-    bootstrap_delta_auroc_ci,
+    bootstrap_calibration_ci,
+    deming_regression,
+    fold_isolated_cv_engine,
+    logistic_calibration_metrics,
+    overlap_stats,
+    permutation_null_coexpression,
+    reml_knha_meta_fisher_z,
+    safe_float,
 )
 
 
@@ -224,8 +220,8 @@ def main():
     tcga = her2_loaders.load_tcga()
     cptac = her2_loaders.load_cptac()
     taiwan = her2_loaders.load_taiwan()
-    oslo2_a42 = her2_loaders.load_sweden_johansson()
-    calgb_a42 = her2_loaders.load_calgb40601()
+    oslo2_df = her2_loaders.load_sweden_johansson()
+    calgb_df = her2_loaders.load_calgb40601()
     ptrc_tnbc = her2_loaders.load_ptrc_tnbc()
     metabric = her2_loaders.load_metabric()
     korea_smc = her2_loaders.load_korea_smc()
@@ -238,7 +234,7 @@ def main():
     assert tcga["PATIENT_ID"].is_unique
     assert cptac["PATIENT_ID"].is_unique
     assert taiwan["ID"].is_unique
-    assert oslo2_a42["Tumor_ID"].is_unique
+    assert oslo2_df["Tumor_ID"].is_unique
     assert metabric["PATIENT_ID"].is_unique
     assert korea_smc["PATIENT_ID"].is_unique
 
@@ -305,7 +301,7 @@ def main():
     msk_dna = load_msk_breast_restricted_dna()
 
     n_scanb_pts = int(sb9206["Patient"].nunique())
-    n_calgb_pts = int(calgb_a42["Patient_ID"].nunique())
+    n_calgb_pts = int(calgb_df["Patient_ID"].nunique())
     n_mbc_pts = int(mbc["PATIENT_ID"].nunique())
     n_aurora_pts = int(aurora["PATIENT_ID"].nunique())
     n_apollo_pts = int(m48_apollo["prot"].shape[1])
@@ -315,7 +311,7 @@ def main():
     n_tw_paired = int(len(m48_taiwan["paired_ids"]))
 
     n_primary_records = (
-        n_scanb_pts + int(len(tcga)) + int(len(cptac)) + int(len(taiwan)) + int(len(oslo2_a42))
+        n_scanb_pts + int(len(tcga)) + int(len(cptac)) + int(len(taiwan)) + int(len(oslo2_df))
         + n_calgb_pts + n_apollo_pts + n_korea_ms_pts + n_ptrc_pts
         + int(len(metabric)) + int(len(korea_smc)) + n_mbc_pts + n_aurora_pts
     )
@@ -374,12 +370,12 @@ def main():
             "subtypes_m48": {str(k): int(v) for k, v in m48_taiwan["clin"]["subtype"].value_counts().items()},
         },
         "Oslo2_Norway_Johansson2019": {
-            "n_ms": int(len(oslo2_a42)), "n_paired_rna": 45,
+            "n_ms": int(len(oslo2_df)), "n_paired_rna": 45,
             "age_categories": oslo_age_cats,
-            "grade_counts": {str(k): int(v) for k, v in oslo2_a42["Grade"].value_counts().items()},
-            "hr_counts": {str(k): int(v) for k, v in oslo2_a42["HR_status"].value_counts().items()},
-            "her2_binary": {str(k): int(v) for k, v in oslo2_a42["HER2"].value_counts().items()},
-            "pam50_counts": {str(k): int(v) for k, v in oslo2_a42["PAM50"].value_counts().items()},
+            "grade_counts": {str(k): int(v) for k, v in oslo2_df["Grade"].value_counts().items()},
+            "hr_counts": {str(k): int(v) for k, v in oslo2_df["HR_status"].value_counts().items()},
+            "her2_binary": {str(k): int(v) for k, v in oslo2_df["HER2"].value_counts().items()},
+            "pam50_counts": {str(k): int(v) for k, v in oslo2_df["PAM50"].value_counts().items()},
             "subtypes_m48": {str(k): int(v) for k, v in m48_oslo2["clin"]["subtype"].value_counts().items()},
         },
     }
@@ -531,7 +527,7 @@ def main():
         ("Korea SMC (South Korea, RNA-seq)", "East Asia", "RNA-seq", korea_smc, korea_smc["HER2_clin"] == "Negative", "log2_ERBB2"),
         ("Taiwan TSGH (Taiwan, RNA-seq)", "East Asia", "RNA-seq", taiwan, taiwan["Her2"] == "Negative", "RNA_ERBB2"),
         ("Taiwan TSGH (Taiwan, TMT10 MS)", "East Asia", "TMT10 MS", taiwan, taiwan["Her2"] == "Negative", "MS_ERBB2"),
-        ("Oslo2_Norway_EU (Norway, TMT10 MS)", "Europe (Norway)", "TMT10 MS", oslo2_a42, oslo2_a42["HER2"] == "neg", "MS_ERBB2"),
+        ("Oslo2_Norway_EU (Norway, TMT10 MS)", "Europe (Norway)", "TMT10 MS", oslo2_df, oslo2_df["HER2"] == "neg", "MS_ERBB2"),
     ]:
         sub = df_c[m_na].dropna(subset=[col])
         x_tn = sub.loc[sub["HR_status"] == "HR-", col].values
@@ -716,7 +712,7 @@ def main():
 
     cp_pna = cptac_na_primary.dropna(subset=["MS_ERBB2", "RNA_ERBB2", "purity"])
     kr_pna = korea_smc[korea_smc["HER2_clin"] == "Negative"].dropna(subset=["log2_ERBB2", "purity"])
-    oslo_pna = oslo2_a42[oslo2_a42["HER2"] == "neg"].dropna(subset=["MS_ERBB2", "Invasive_Tumor_Pct"])
+    oslo_pna = oslo2_df[oslo2_df["HER2"] == "neg"].dropna(subset=["MS_ERBB2", "Invasive_Tumor_Pct"])
     mb_pna = metabric[metabric["HER2_STATUS"] == "Negative"].dropna(subset=["RNA_ERBB2", "CELLULARITY"])
     purity_audit = {
         "CPTAC_ClinDNA_NonAmp": {

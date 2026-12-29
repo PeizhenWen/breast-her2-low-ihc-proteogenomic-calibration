@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-Stage 1 Deep Proteogenomic & Pharmacogenomic Analysis Engine for Six-target ADC proteogenomic study:
-Target Journal: Translational Research (Elsevier, SCIE Q1, Hybrid USD 0).
-Zero cross-cohort raw MS pooling; strictly within-cohort calibration + DerSimonian-Laird
-random-effects Fisher-z meta-analysis (cross-verified 0.0000 against R 4.5.3).
-Freezes all exact empirical numbers into results/master_results.json & CSV tables.
+Multi-Target ADC Proteogenomic Helper Routines.
+Provides within-cohort Spearman background distributions, partial Spearman correlations,
+binary top-quartile triage misclassification metrics, and supplementary Fisher-z random-effects
+helper functions used alongside primary REML+KNHA meta-analysis in code/stats_core.py.
 """
 import hashlib
+import importlib.util
 import json
 import math
 import shutil
@@ -25,37 +25,40 @@ from sklearn.model_selection import LeaveOneOut
 warnings.filterwarnings("ignore")
 
 CODE_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(CODE_DIR))
+if str(CODE_DIR) not in sys.path:
+    sys.path.insert(0, str(CODE_DIR))
 
-from b27_loaders import (
-    ADC_TARGETS,
-    IMMUNE_GENES,
-    LYSOSOMAL_GENES,
-    MICROTUBULE_GENES,
-    NEG_CONTROLS,
-    POS_CONTROLS,
-    STROMA_GENES,
-    TARGET_DISPLAY,
-    TOP1_GENES,
-    load_apollo_brca,
-    load_calgb40601,
-    load_cptac_prospective,
-    load_depmap_prism_gygi,
-    load_korea_yonsei_pdc000695,
-    load_population_cohorts,
-    load_sweden_johansson,
-    load_taiwan_pdc000461,
-    load_tcga_cptac_and_rppa,
-    load_uniprot_map,
-    robust_mad_z,
+_ldr_spec = importlib.util.spec_from_file_location(
+    "adc_cohort_loaders_mod", CODE_DIR / "02b_adc_cohort_loaders.py"
 )
+_ldr_mod = importlib.util.module_from_spec(_ldr_spec)
+_ldr_spec.loader.exec_module(_ldr_mod)
 
-BASE_DIR = CODE_DIR.parents[1]
-RAW_DIR = Path(__file__).resolve().parents[1] / "data" / "raw"
-RES_DIR = BASE_DIR / "results"
-VER_DIR = BASE_DIR / "work/06_verification"
-RES_DIR.mkdir(parents=True, exist_ok=True)
-VER_DIR.mkdir(parents=True, exist_ok=True)
+ADC_TARGETS = _ldr_mod.ADC_TARGETS
+IMMUNE_GENES = _ldr_mod.IMMUNE_GENES
+LYSOSOMAL_GENES = _ldr_mod.LYSOSOMAL_GENES
+MICROTUBULE_GENES = _ldr_mod.MICROTUBULE_GENES
+NEG_CONTROLS = _ldr_mod.NEG_CONTROLS
+POS_CONTROLS = _ldr_mod.POS_CONTROLS
+STROMA_GENES = _ldr_mod.STROMA_GENES
+TARGET_DISPLAY = _ldr_mod.TARGET_DISPLAY
+TOP1_GENES = _ldr_mod.TOP1_GENES
+load_apollo_brca = _ldr_mod.load_apollo_brca
+load_calgb40601 = _ldr_mod.load_calgb40601
+load_cptac_prospective = _ldr_mod.load_cptac_prospective
+load_depmap_prism_gygi = _ldr_mod.load_depmap_prism_gygi
+load_korea_yonsei_pdc000695 = _ldr_mod.load_korea_yonsei_pdc000695
+load_population_cohorts = _ldr_mod.load_population_cohorts
+load_sweden_johansson = _ldr_mod.load_sweden_johansson
+load_taiwan_pdc000461 = _ldr_mod.load_taiwan_pdc000461
+load_tcga_cptac_and_rppa = _ldr_mod.load_tcga_cptac_and_rppa
+load_uniprot_map = _ldr_mod.load_uniprot_map
+robust_mad_z = _ldr_mod.robust_mad_z
+
+REPO_ROOT = CODE_DIR.parent
+RAW_DIR = REPO_ROOT / "data" / "raw"
+RES_DIR = REPO_ROOT / "results"
+VER_DIR = REPO_ROOT / "environment"
 
 
 def refresh_sha256_manifests():
@@ -1123,7 +1126,7 @@ def main():
 
     # Assemble frozen master_results.json
     master = {
-        "study_id": "B27_six-target ADC proteogenomic module",
+        "study_id": "six_target_adc_proteogenomic_module",
         "raw_data_lock": {"total_files": sha_manifest["total_files"], "total_bytes": sha_manifest["total_bytes"]},
         "totals": {
             "n_clinical_ms_cohorts": 7,
